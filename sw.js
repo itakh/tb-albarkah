@@ -1,5 +1,5 @@
 // Penyimpan sementara agar aplikasi tetap terbuka saat sinyal lemah. Selalu mencoba versi terbaru dulu (network-first).
-var CACHE = 'tb-albarkah-1.15.0-db377bd5';
+var CACHE = 'tb-albarkah-1.15.1-f4dfebae';
 var INTI = ['./', './index.html', './config.js', './manifest.webmanifest', './ikon-192.png', './ikon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(INTI); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {

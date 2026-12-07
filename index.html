@@ -1013,7 +1013,7 @@ function itemLibur(k) {
 var FS = { q: '', kelas: null, status: 'Aktif' };
 VIEW.santri = function (el) {
   if (FS.kelas === null) FS.kelas = !lihatSemua() && S.boot.waliKelas.length ? S.boot.waliKelas[0] : '';
-  var aksi = isAdmin() ? '<button class="btn btn-garis btn-kecil" id="b-impor">' + ik('unggah') + '<span>Impor</span></button>' : '';
+  var aksi = isAdmin() ? '<button class="btn btn-garis btn-kecil" id="b-nametag-s">' + ik('kartu') + '<span>Name tag</span></button><button class="btn btn-garis btn-kecil" id="b-impor">' + ik('unggah') + '<span>Impor</span></button>' : '';
   $('#aksi-atas').innerHTML = '';
   muat(el, call('santriList'), function (list) {
     S.cache.santri = list;
@@ -1061,7 +1061,7 @@ VIEW.santri = function (el) {
     gambarFilter(); gambarDaftar();
     $('#q').oninput = function () { FS.q = this.value; gambarDaftar(); };
     if (bisaIsiSantri()) $('#b-tambah').onclick = function () { formSantri(null); };
-    if (isAdmin()) $('#b-impor').onclick = imporSantri;
+    if (isAdmin()) { $('#b-impor').onclick = imporSantri; $('#b-nametag-s').onclick = function () { dialogNameTag(FS.kelas && FS.kelas !== '_tanpa' ? FS.kelas : null); }; }
   });
 };
 function chipStatus(s) { return '<span class="chip ' + ({ Aktif: 'hijau', Istirahat: 'kuning', Lulus: 'biru', Keluar: 'merah' }[s] || '') + '">' + h(s) + '</span>'; }
@@ -2872,7 +2872,7 @@ VIEW.rapor = function (el) {
     }).join('') + '</select>' : '';
     box.innerHTML = pilihP + '<div class="kartu rapor-atas"><div><span class="hint">' + (d.arsip ? 'Arsip rapor' : 'Rapor') + ' semester ' + h(d.semester) + ' ' + h(d.ta) + ' · ' + h(kode) + '</span><b>' + d.santri.length + ' santri</b>' +
       '<span class="hint">Tanggal rapor: ' + (d.tanggalRapor ? h(fTgl(d.tanggalRapor)) : '<i>belum diatur (memakai tanggal hari ini)</i>') + (isAdmin() && !d.arsip ? ' · <a href="#" id="a-atur">ubah</a>' : '') + '</span></div>' +
-      (isAdmin() ? '<div class="rapor-aksi"><button class="btn btn-utama" id="b-cetak-kelas"' + (d.santri.length ? '' : ' disabled') + '>' + ik('rapor') + 'Cetak rapor ' + h(kode) + '</button><button class="btn btn-garis" id="b-rekap-nilai"' + (d.santri.length ? '' : ' disabled') + '>' + ik('lapis') + 'Rekap nilai ke Sheet</button></div>' : '') + '</div>' +
+      (isAdmin() ? '<div class="rapor-aksi"><button class="btn btn-utama" id="b-cetak-kelas"' + (d.santri.length ? '' : ' disabled') + '>' + ik('rapor') + 'Cetak rapor ' + h(kode) + '</button><button class="btn btn-garis" id="b-nametag">' + ik('kartu') + 'Name tag</button><button class="btn btn-garis" id="b-rekap-nilai"' + (d.santri.length ? '' : ' disabled') + '>' + ik('lapis') + 'Rekap nilai ke Sheet</button></div>' : '') + '</div>' +
       (d.arsip ? '<div class="info" style="margin-top:12px">' + ik('kunci2') + '<span>Rapor ini dibekukan saat semester ditutup' + (d.ditutup ? ' (' + h(fTgl(d.ditutup.waktu.slice(0, 10))) + ', ' + h(d.ditutup.oleh) + ')' : '') + '. Isinya tidak ikut berubah walaupun nilai, indikator, atau data santri diubah kemudian.</span></div>' : '') +
       (!d.arsip && berubah ? '<div class="peringatan" style="margin-top:12px">' + ik('awas') + '<span>' + berubah + ' santri punya naratif yang diedit manual, tetapi nilainya berubah sesudahnya. Periksa bagian bertanda "Nilai berubah".</span></div>' : '') +
       (!lihatSemua() && !d.arsip ? '<div class="info" style="margin-top:12px">' + ik('infoi') + '<span>Periksa dan sunting naratif setiap santri. Rapor dicetak oleh mudir.</span></div>' : '') +
@@ -2891,6 +2891,7 @@ VIEW.rapor = function (el) {
     var at = $('#a-atur', box); if (at) at.onclick = function (e) { e.preventDefault(); buka('pengaturan'); };
     if (isAdmin()) {
       $('#b-cetak-kelas', box).onclick = function () { dialogCetak(FRP.kelas, d.santri); };
+      $('#b-nametag', box).onclick = function () { dialogNameTag(FRP.kelas); };
       $('#b-rekap-nilai', box).onclick = function () {
         proses(this, function () { return call('rekapNilaiSheet', perP({ kelasId: FRP.kelas })); }).then(function (r) {
           lembar({ judul: 'Rekap nilai siap', isi: '<div class="info sukses-info">' + ik('centang') + '<span><b>' + h(r.nama) + '</b> sudah disimpan di Google Drive.</span></div>',
@@ -2974,6 +2975,91 @@ function pratinjauRapor(ids) {
   Promise.all([call('raporKelas', perP({ kelasId: FRP.kelas, santriIds: ids })), ambilAset()]).then(function (r) {
     l.tutup(); tampilkanDokumen(buatDokumenRapor(r[0], { bagian: { sampul: 1, ringkasan: 1, kualitatif: 1, khusus: 1, keluarga: 1, naratif: 1 }, bisaCetak: isAdmin() }, r[1]), null, isAdmin());
   }, function (e) { l.tutup(); if (e.kode !== 'SESI') toast(e.message, 'galat'); });
+}
+
+/* ---------- [v1.16.0] Cetak name tag sampul rapor: kartu 7,5×3,5 cm, 16 kartu per A4 (2×8), garis potong samar ---------- */
+var FNT = { kelas: null };
+function dialogNameTag(kelasAwal) {
+  var semuaK = S.boot.kelas.slice();
+  if (!FNT.kelas) FNT.kelas = kelasAwal ? [kelasAwal] : semuaK.map(function (k) { return k.id; });
+  var data = {}, pilih = {};
+  var l = lembar({ judul: 'Cetak name tag', lebar: true, isi:
+    '<div class="sub-judul">Kelas</div><div class="chip-pilih" id="nt-kelas">' + semuaK.map(function (k) { return '<button type="button" data-k="' + k.id + '" class="' + (FNT.kelas.indexOf(k.id) >= 0 ? 'on' : '') + '">' + h(k.kode) + '</button>'; }).join('') + '</div>' +
+    '<div class="sub-judul" style="margin-top:16px">Santri</div><label class="cek-mini" style="margin-bottom:8px"><input type="checkbox" id="nt-semua" checked> <span id="nt-jml">Semua santri</span></label>' +
+    '<div class="pilih-santri" id="nt-santri"><div class="memuat" style="min-height:80px"><div class="spin"></div></div></div>' +
+    '<div class="info" style="margin-top:14px">' + ik('infoi') + '<span>Kartu berukuran <b>7,5 × 3,5 cm</b>, 16 kartu per lembar A4. Di dialog cetak pilih ukuran <b>A4</b>, margin <b>Tidak ada</b>, skala <b>100%</b>, dan centang <b>Grafik latar belakang</b>. Gunting mengikuti garis putus-putus.</span></div>',
+    kaki: '<button class="btn btn-garis" data-batal>Batal</button><button class="btn btn-utama" data-buka>' + ik('kartu') + 'Buka lembar cetak</button>',
+    pasang: function (l) {
+      l.$('[data-batal]').onclick = l.tutup;
+      $$('[data-k]', l.el).forEach(function (b) { b.onclick = function () { b.classList.toggle('on'); FNT.kelas = $$('#nt-kelas [data-k].on', l.el).map(function (x) { return x.dataset.k; }); muatDaftar(); }; });
+      l.$('#nt-semua').onchange = function () { var v = this.checked; $$('[data-nt]', l.el).forEach(function (c) { c.checked = v; pilih[c.dataset.nt] = v; }); hitung(); };
+      l.$('[data-buka]').onclick = function () {
+        var daftar = [];
+        FNT.kelas.forEach(function (kid) { var d = data[kid]; if (!d) return; d.santri.forEach(function (s) { if (pilih[s.id]) daftar.push({ nama: s.nama, nis: s.nis, kelas: kelasDari(kid) || {}, ta: d.ta }); }); });
+        if (!daftar.length) return toast('Pilih minimal satu santri.', 'galat');
+        var jendela = null; try { jendela = window.open('', '_blank'); } catch (e) { jendela = null; }
+        l.tutup();
+        tampilkanDokumen(dokumenNameTag(daftar), jendela, true, 'Name tag');
+      };
+    } });
+  function hitung() {
+    var semua = $$('[data-nt]', l.el), on = semua.filter(function (c) { return c.checked; }).length;
+    l.$('#nt-jml').textContent = 'Semua santri (' + on + ' dari ' + semua.length + ' dipilih · ' + Math.max(1, Math.ceil(on / 16)) + ' lembar)';
+    l.$('#nt-semua').checked = semua.length > 0 && on === semua.length;
+  }
+  function gambar() {
+    var html = FNT.kelas.map(function (kid) {
+      var d = data[kid], k = kelasDari(kid) || {};
+      if (!d) return '';
+      return '<div class="hint" style="grid-column:1/-1;margin-top:4px"><b>' + h(k.kode) + '</b> · ' + d.santri.length + ' santri</div>' + d.santri.map(function (s) {
+        if (pilih[s.id] === undefined) pilih[s.id] = true;
+        return '<label class="cek" style="margin:0"><input type="checkbox" data-nt="' + s.id + '"' + (pilih[s.id] ? ' checked' : '') + '><span>' + h(s.nama) + '</span></label>';
+      }).join('');
+    }).join('');
+    l.$('#nt-santri').innerHTML = html || '<p class="hint">Pilih minimal satu kelas.</p>';
+    $$('[data-nt]', l.el).forEach(function (c) { c.onchange = function () { pilih[c.dataset.nt] = c.checked; hitung(); }; });
+    hitung();
+  }
+  function muatDaftar() {
+    var perlu = FNT.kelas.filter(function (kid) { return !data[kid]; });
+    if (!perlu.length) return gambar();
+    l.$('#nt-santri').innerHTML = '<div class="memuat" style="min-height:80px"><div class="spin"></div></div>';
+    Promise.all(perlu.map(function (kid) { return call('raporStatus', perP({ kelasId: kid })).then(function (d) { data[kid] = d; }); }))
+      .then(gambar, function (e) { if (e.kode !== 'SESI') toast(e.message, 'galat'); gambar(); });
+  }
+  muatDaftar();
+}
+function dokumenNameTag(daftar) {
+  var lembaga = (S.boot.pengaturan && S.boot.pengaturan.namaPendek) || 'TB Al-Barkah';
+  var sBulan = '<svg viewBox="0 0 24 24"><path d="M17 15.5A7 7 0 1 1 8.5 5a5.6 5.6 0 0 0 8.5 10.5Z"/><path d="m18.5 3.5.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8Z" class="isi"/></svg>';
+  var sTunas = '<svg viewBox="0 0 24 24"><path d="M12 21v-8"/><path d="M12 13c0-4 2.5-6.5 7-6.5 0 4.5-2.5 6.5-7 6.5Z"/><path d="M12 15.5C12 12 10 10 6 10c0 3.8 2 5.5 6 5.5Z"/><path d="M8 21h8"/></svg>';
+  var kartu = daftar.map(function (s) {
+    var w = s.kelas.warna || '#135EDD', gelap = terang(w) ? '#7A5C00' : w;
+    return '<div class="nt" style="--w:' + w + ';--g:' + gelap + '"><i class="sisi kiri"></i><i class="sisi kanan"></i>' +
+      '<span class="ik bulan">' + sBulan + '</span><span class="ik tunas">' + sTunas + '</span>' +
+      '<div class="kk">' + h(lembaga) + ' · ' + h(s.kelas.kode || '') + '</div><div class="nm"><span>' + h(s.nama) + '</span></div>' +
+      '<div class="mt">NIS ' + h(s.nis || '-') + '<b>·</b>TA ' + h(s.ta || '') + '</div></div>';
+  });
+  var hal = [];
+  for (var i = 0; i < kartu.length; i += 16) hal.push('<section class="hal"><div class="grid">' + kartu.slice(i, i + 16).join('') + '</div></section>');
+  var css = "@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}body{background:#E9EEF6;font-family:Poppins,system-ui,sans-serif;color:#1E2A44;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+    ".toolbar{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:10px 16px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.08);font-size:13px}.toolbar img{height:26px}.toolbar b{flex:1}.toolbar button{background:#135EDD;color:#fff;border:0;border-radius:10px;padding:8px 14px;font:600 13px Poppins,sans-serif;cursor:pointer}.toolbar small{color:#6b7385}" +
+    ".hal{width:210mm;height:297mm;margin:12px auto;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;page-break-after:always;break-after:page;overflow:hidden}.hal:last-child{page-break-after:auto;break-after:auto}" +
+    ".grid{display:grid;grid-template-columns:75mm 75mm;grid-auto-rows:35mm;align-content:start;height:280mm;border-top:.25mm dashed #C9CED8;border-left:.25mm dashed #C9CED8}" +
+    ".nt{position:relative;overflow:hidden;border-right:.25mm dashed #C9CED8;border-bottom:.25mm dashed #C9CED8;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 10mm}" +
+    ".sisi{position:absolute;top:0;bottom:0;width:3.2mm;background:var(--w)}.sisi.kiri{left:0}.sisi.kanan{right:0}" +
+    ".ik{position:absolute;width:5mm;height:5mm}.ik svg{width:100%;height:100%;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.bulan{left:5.5mm;top:3mm}.bulan svg{stroke:var(--g)}.bulan .isi{fill:var(--w);stroke:var(--w);stroke-width:.8}.tunas{right:5.5mm;bottom:3mm}.tunas svg{stroke:#1E9E6A}" +
+    ".kk{font-size:7.5pt;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--g)}" +
+    ".nm{width:100%;margin:1mm 0 1.2mm;font-size:14pt;font-weight:700;line-height:1.15;white-space:nowrap}.nm span{display:inline-block}.nm.dua{white-space:normal}" +
+    ".mt{font-size:8.5pt;font-weight:500;color:#4A5368}.mt b{margin:0 1.3mm;color:#A5ACBA;font-weight:400}" +
+    "@media print{body{background:#fff}.toolbar{display:none}.hal{margin:0;box-shadow:none}}";
+  var skrip = "<script>(function(){function pas(){document.querySelectorAll('.nm').forEach(function(n){var s=n.firstChild,f=14;n.style.fontSize=f+'pt';n.classList.remove('dua');" +
+    "while(s.offsetWidth>n.clientWidth&&f>10.5){f-=.5;n.style.fontSize=f+'pt';}if(s.offsetWidth>n.clientWidth){n.classList.add('dua');n.style.fontSize='10.5pt';}});}" +
+    "if(document.fonts&&document.fonts.ready){document.fonts.ready.then(pas);}pas();window.addEventListener('beforeprint',pas);})();<\/script>";
+  return '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Name tag rapor</title>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>' + css + '</style></head><body>' +
+    '<div class="toolbar"><img src="' + MARK + '" alt=""><b>Name tag · ' + daftar.length + ' kartu · ' + hal.length + ' lembar</b><small>A4 · margin Tidak ada · skala 100% · centang Grafik latar belakang</small><button onclick="window.print()">Cetak / Simpan PDF</button></div>' +
+    hal.join('') + skrip + '</body></html>';
 }
 
 function editorNaratif(el) {

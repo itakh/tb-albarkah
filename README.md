@@ -1,4 +1,4 @@
-# TB Al-Barkah (tampilan) — versi 1.15.0
+# TB Al-Barkah (tampilan) — versi 1.16.0
 
 Tampilan aplikasi administrasi Taman Belajar Al-Barkah, dibuka lewat GitHub Pages.
 Data tetap tersimpan di Google Sheet melalui Apps Script.
